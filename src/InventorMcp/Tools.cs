@@ -257,6 +257,59 @@ public sealed class Tools(Session session)
         [Description("insert: axes aligned instead of opposed. tangent: inside instead of outside.")] bool flip = false) =>
         CallJson(s => Ops.Constrain(s, kind, a, b, offset_mm, angle_deg, flip));
 
+    // -- iParts and iAssemblies ------------------------------------------------------------------
+
+    const string FactoryHelp = "The iPart/iAssembly: a component in the active assembly ('Bolt:1'), an open factory document, or the " +
+        "factory's file path (opened invisibly). Omit for the active document.";
+    const string RowHelp = "A row: its member name (as in the table's member column) or its 1-based row number.";
+
+    [McpServerTool(Name = "inventor_factory_table", Title = "iPart / iAssembly table", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Read the table of an iPart or iAssembly factory: its columns (parameters, properties, suppression states; key " +
+                 "columns marked) and its rows (members) with every value. Works from the factory or from any member placed in an " +
+                 "assembly. Use it to learn the existing sizes and conventions before adding or choosing members.")]
+    public Task<string> FactoryTable(
+        [Description(FactoryHelp)] string? factory = null,
+        [Description("Only rows whose member name or any value contains this text.")] string? filter = null,
+        [Description("Rows to skip (for paging).")] int offset = 0,
+        [Description("At most this many rows (1-200).")] int limit = 50) =>
+        CallJson(s => Ops.FactoryTable(s, factory, filter, offset, limit));
+
+    [McpServerTool(Name = "inventor_factory_add_member", Title = "Add iPart / iAssembly member", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
+    [Description("Add a new member (row) to an iPart or iAssembly factory: copies an existing row, names it, and changes the given " +
+                 "cells. Choose copy_from as the closest existing member so everything you do not change stays consistent with the " +
+                 "company's standards. The factory must then be saved before the member can be placed. One undo step in the factory.")]
+    public Task<string> FactoryAddMember(
+        [Description("Column heading -> new value, as text in the table's own format, e.g. {\"Length\": \"120 mm\", \"Part Number\": \"BR-120\"}. " +
+                     "Use the headings from inventor_factory_table.")] JsonElement values,
+        [Description(FactoryHelp)] string? factory = null,
+        [Description("Row to copy: " + RowHelp + " Default: the factory's default row.")] JsonElement? copy_from = null,
+        [Description("Member name for the new row. Omit to let Inventor name it.")] string? member_name = null,
+        [Description("File name for the generated member, if the factory allows setting it.")] string? file_name = null)
+    {
+        var parsed = Parse<Dictionary<string, JsonElement>>(values, "values").ToDictionary(kv => kv.Key, kv =>
+            kv.Value.ValueKind == JsonValueKind.String ? kv.Value.GetString()! : kv.Value.GetRawText());
+        if (parsed.Count == 0) throw new McpException("values is empty: give at least one column to change");
+        return CallJson(s => Ops.FactoryAddMember(s, factory, parsed, Loose(copy_from), member_name, file_name));
+    }
+
+    [McpServerTool(Name = "inventor_place_member", Title = "Place iPart / iAssembly member", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
+    [Description("Place a member of an iPart or iAssembly factory into the active assembly (Inventor generates the member file " +
+                 "if needed) and return the new component's name. Then constrain it with inventor_constrain.")]
+    public Task<string> PlaceMember(
+        [Description("The factory: its file path or open document name, or a component already placed from it.")] string factory,
+        [Description(RowHelp + " Default: the factory's default row.")] JsonElement? row = null,
+        [Description("Where the component's origin goes, [x, y, z] in mm in assembly coordinates.")] double[]? position_mm = null,
+        [Description("Fix it in place.")] bool grounded = false) =>
+        CallJson(s => Ops.PlaceMember(s, factory, Loose(row), position_mm, grounded));
+
+    [McpServerTool(Name = "inventor_change_member", Title = "Change iPart / iAssembly member", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
+    [Description("Switch a placed iPart or iAssembly component to another row of its factory (another size or variant), like " +
+                 "'Change Component' in Inventor. Constraints are kept where the geometry still exists; any that fail are reported.")]
+    public Task<string> ChangeMember(
+        [Description("The component in the active assembly, e.g. 'Bolt:1', or its ref.")] string component,
+        [Description(RowHelp)] JsonElement row) =>
+        CallJson(s => Ops.ChangeMember(s, component, Loose(row) ?? throw new McpException("row is required")));
+
     // -- everything else -------------------------------------------------------------------------
 
     [McpServerTool(Name = "inventor_run_csharp", Title = "Run C# in Inventor", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]

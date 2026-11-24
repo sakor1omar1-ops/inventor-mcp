@@ -597,6 +597,10 @@ public sealed class PartDef
     public Coll WorkAxes { get; } = new([new WorkAxis("X Axis"), new WorkAxis("Y Axis"), new WorkAxis("Z Axis")]);
     public Coll WorkPoints { get; } = new([new WorkPoint("Center Point")]);
     public Parameters Parameters { get; }
+    public FakeFactory? iPartFactory { get; set; }
+    public bool IsiPartFactory => iPartFactory is not null;
+    public FakeMember? iPartMember { get; set; }
+    public bool IsiPartMember => iPartMember is not null;
 
     public PartDef(Document doc)
     {
@@ -667,7 +671,12 @@ public sealed class Descriptor(string path) { public string FullDocumentName { g
 public sealed class Occurrence
 {
     public int Type => Fake.OT("ComponentOccurrence");
-    public int DefinitionDocumentType => Fake.PartDoc;
+    public int DefinitionDocumentType => Doc.DocumentType;
+    public bool IsiPartMember => Definition is PartDef { IsiPartMember: true };
+    public bool IsiAssemblyMember => Definition is AsmDef { IsiAssemblyMember: true };
+    public void ChangeRowOfiPartMember(object row, object? custom = null) => Switch(((PartDef)Definition).iPartMember!, row);
+    public void ChangeRowOfiAssemblyMember(object row, object? options = null) => Switch(((AsmDef)Definition).iAssemblyMember!, row);
+    static void Switch(FakeMember m, object row) => m.Row = m.ParentFactory.Rows[Convert.ToInt32(row) - 1];
     public bool Visible => true;
     public bool Suppressed => false;
     public bool Grounded { get; set; }
@@ -756,6 +765,37 @@ public sealed class Occurrences(AsmDef asm) : Coll
     public new object Item(object key) => new Coll(asm.Occs).Item(key);
     public Coll AllLeafOccurrences => new(asm.Occs);
 
+    /// <summary>Inventor generates (or reuses) the member file from the saved factory, then places it.</summary>
+    Occurrence AddMember(string path, Matrix m, object row, bool part)
+    {
+        var factoryDoc = asm.Document.App.Docs.Concat(asm.Document.App.Library)
+            .FirstOrDefault(d => d.FullFileName.Equals(path, StringComparison.OrdinalIgnoreCase)) ?? throw Fake.Fail($"cannot open {path}");
+        var factory = (part ? ((PartDef)factoryDoc.ComponentDefinition).iPartFactory : ((AsmDef)factoryDoc.ComponentDefinition).iAssemblyFactory)
+                      ?? throw Fake.Fail("not a factory");
+        var r = factory.Rows[Convert.ToInt32(row) - 1];
+        var memberPath = Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path), r.PartName + (part ? ".ipt" : ".iam"));
+        var app = asm.Document.App;
+        var doc = app.Docs.FirstOrDefault(d => d.FullFileName == memberPath);
+        if (doc is null)
+        {
+            doc = new Document(app, part ? Fake.PartDoc : Fake.AsmDoc, Path.GetFileName(memberPath)) { FullFileName = memberPath };
+            if (doc.ComponentDefinition is PartDef pd)
+            {
+                var src = (PartDef)factoryDoc.ComponentDefinition;
+                (pd.Box, pd.Vol) = (src.Box, src.Vol);
+                pd.iPartMember = new FakeMember(factory) { Row = r };
+            }
+            else ((AsmDef)doc.ComponentDefinition).iAssemblyMember = new FakeMember(factory) { Row = r };
+            app.Docs.Add(doc);   // opened invisibly, like Inventor does for referenced files
+        }
+        var occ = new Occurrence(doc, m, 1 + asm.Occs.Count(o => ((Occurrence)o).Doc == doc));
+        asm.Occs.Add(occ);
+        return occ;
+    }
+
+    public Occurrence AddiPartMember(string path, Matrix m, object row) => AddMember(path, m, row, true);
+    public Occurrence AddiAssemblyMember(string path, Matrix m, object row, object? options = null) => AddMember(path, m, row, false);
+
     public Occurrence Add(string path, Matrix m)
     {
         var doc = asm.Document.App.Docs.FirstOrDefault(d => d.FullFileName.Equals(path, StringComparison.OrdinalIgnoreCase))
@@ -777,6 +817,10 @@ public sealed class AsmDef
     public Coll WorkAxes { get; } = new();
     public Coll WorkPoints { get; } = new();
     public Coll Sketches { get; } = new();
+    public FakeFactory? iAssemblyFactory { get; set; }
+    public bool IsiAssemblyFactory => iAssemblyFactory is not null;
+    public FakeMember? iAssemblyMember { get; set; }
+    public bool IsiAssemblyMember => iAssemblyMember is not null;
     public AsmDef(Document doc) { Document = doc; Occurrences = new Occurrences(this); }
 }
 
@@ -839,6 +883,7 @@ public sealed class Document
     public void Close(bool skipSave = false)
     {
         App.Docs.Remove(this);
+        if (FullFileName.Length > 0) App.Library.Add(this);   // still on disk: Documents.Open can bring it back
         if (App.ActiveDocument == this) App.ActiveDocument = App.Docs.LastOrDefault();
     }
 }
@@ -868,6 +913,16 @@ public sealed class View(Application app)
 public sealed class Application
 {
     public readonly List<Document> Docs = [];
+    public readonly List<Document> Library = [];   // closed documents that exist as files
+
+    public Document Open(string path, bool visible = true)
+    {
+        var doc = Library.FirstOrDefault(d => d.FullFileName.Equals(path, StringComparison.OrdinalIgnoreCase)) ?? throw Fake.Fail($"cannot open {path}");
+        Library.Remove(doc);
+        Docs.Add(doc);
+        if (visible) ActiveDocument = doc;
+        return doc;
+    }
     public Document? ActiveDocument { get; set; }
     public Document? InPlace;
     public bool SilentOperation { get; set; }
@@ -947,4 +1002,67 @@ public sealed class Application
             }
         }
     }
+}
+
+// ------------------------------------------------------------------------------------- iParts and iAssemblies
+
+public sealed class FakeCell(List<string> values, int i)
+{
+    public string Value { get => values[i]; set => values[i] = value; }
+}
+
+public sealed class FactoryColumn(int index, string heading, int key)
+{
+    public int Index { get; } = index;
+    public string Heading { get; } = heading;
+    public string DisplayHeading => Heading;
+    public int Key { get; } = key;
+}
+
+public sealed class FactoryRow(FakeFactory factory, string member, string file, List<string> values)
+{
+    public List<string> V = values;
+    public string MemberName { get; set; } = member;
+    public string PartName { get; set; } = file;
+    public string DocumentName { get => PartName; set => PartName = value; }
+    public bool PartNameModifiable => true;
+    public bool DocumentNameModifiable => true;
+    public int Index => factory.Rows.IndexOf(this) + 1;
+    public int Count => V.Count;
+    public FakeCell Item(object column) => new(V, Convert.ToInt32(column) - 1);
+
+    public FactoryRow Copy(string newMemberName = "")
+    {
+        var name = newMemberName.Length > 0 ? newMemberName : $"{MemberName}-{factory.Rows.Count + 1:00}";
+        if (factory.Rows.Any(r => r.MemberName == name)) throw Fake.Fail($"member name {name} is already used");
+        var row = new FactoryRow(factory, name, name, V.ToList());
+        factory.Rows.Add(row);
+        return row;
+    }
+}
+
+/// <summary>Stands in for both iPartFactory and iAssemblyFactory (same shape in the API).</summary>
+public sealed class FakeFactory
+{
+    public object Parent { get; }
+    public readonly List<FactoryColumn> Cols;
+    public readonly List<FactoryRow> Rows = [];
+    public FactoryRow DefaultRow { get; set; }
+
+    public FakeFactory(object parent, string[] headings, string[][] rows, int defaultRow = 1)
+    {
+        Parent = parent;
+        Cols = headings.Select((h, i) => new FactoryColumn(i + 1, h, i == 0 ? 1 : 0)).ToList();
+        foreach (var r in rows) Rows.Add(new FactoryRow(this, r[0], r[0], r.ToList()));
+        DefaultRow = Rows[defaultRow - 1];
+    }
+
+    public Coll TableColumns => new(Cols);
+    public Coll TableRows => new(Rows);
+}
+
+public sealed class FakeMember(FakeFactory factory)
+{
+    public FakeFactory ParentFactory { get; } = factory;
+    public FactoryRow Row { get; set; } = null!;
 }

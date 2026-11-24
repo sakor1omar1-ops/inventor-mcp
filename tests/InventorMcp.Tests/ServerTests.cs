@@ -33,7 +33,7 @@ public class ServerTests
     {
         await using var client = await Connect(FakeHost);
         var tools = (await client.ListToolsAsync()).Select(t => t.ProtocolTool).ToList();
-        Assert.Equal(18, tools.Count);
+        Assert.Equal(22, tools.Count);
         Assert.All(tools, t =>
         {
             Assert.StartsWith("inventor_", t.Name);
@@ -143,7 +143,7 @@ public class ServerTests
     public async Task RealServerWithoutInventorFailsPolitely()
     {
         await using var client = await Connect(RealServer);
-        Assert.Equal(18, (await client.ListToolsAsync()).Count);
+        Assert.Equal(22, (await client.ListToolsAsync()).Count);
         var (result, text) = await Call(client, "inventor_status");
         Assert.True(result.IsError);
         Assert.Matches("must run on Windows|not installed|not running", text);   // Linux, or a Windows CI machine without Inventor

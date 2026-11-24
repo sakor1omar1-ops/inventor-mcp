@@ -92,12 +92,12 @@ public static partial class Ops
     }
 
     /// <summary>One undo step in Inventor; rolled back if the body throws.</summary>
-    public static T InTransaction<T>(Session s, string name, Func<T> body)
+    public static T InTransaction<T>(Session s, string name, Func<T> body, object? document = null)
     {
         var app = s.App!;
         dynamic? txn = Try(() =>
         {
-            var doc = (object?)app.ActiveDocument;
+            var doc = document ?? (object?)app.ActiveDocument;
             return doc is null ? null : (object?)app.TransactionManager.StartTransaction(doc, $"Claude: {name}");
         });
         T result;
@@ -454,6 +454,10 @@ public static partial class Ops
         Add("visible", () => (bool)occ.Visible);
         Add("suppressed", () => (bool)occ.Suppressed);
         Add("position_mm", () => Mm(Xyz((object)occ.Transformation.Translation)));
+        if (Try(() => (bool?)occ.IsiPartMember) == true)
+            outp["ipart_member"] = Try(() => (string?)occ.Definition.iPartMember.Row.MemberName) ?? "yes";
+        else if (Try(() => (bool?)occ.IsiAssemblyMember) == true)
+            outp["iassembly_member"] = Try(() => (string?)occ.Definition.iAssemblyMember.Row.MemberName) ?? "yes";
         return outp;
     }
 

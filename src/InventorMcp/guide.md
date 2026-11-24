@@ -78,6 +78,24 @@ nothing changed.
   thing: ask the user which they mean if it is unclear, and build it in `inventor_run_csharp` on the
   assembly's own definition (`cd.Sketches`, `cd.Features.ExtrudeFeatures`).
 
+## iParts and iAssemblies (configuring with the company's standards)
+
+The factories already encode the standard: sizes, materials, part numbers, which features exist. Prefer
+choosing or adding a member over modeling a new part.
+
+1. `inventor_factory_table` on the factory (or on any placed member) to see the columns, the key column,
+   the existing members and the default row. Use `filter` to find candidates ("M10", "Aluminium").
+2. If an existing member fits, place it: `inventor_place_member(factory, row="Spacer-020")`, then
+   `inventor_constrain`. To resize a placed one: `inventor_change_member(component, row)`.
+3. If none fits, `inventor_factory_add_member`: copy the *closest* existing row and change only the
+   cells that must differ, following the naming and numbering pattern of the existing rows (part
+   number, member name). Show the user the new row's values before going further.
+4. The factory must be saved before Inventor can generate the new member: ask the user, then
+   `inventor_save(document=<factory>)`, then place it.
+5. After `inventor_change_member`, read its warnings: constraints on geometry that no longer exists fail.
+
+Values are text in the table's own format, with units: `"45 mm"`, not `45`.
+
 ## inventor_run_csharp
 
 Your code is the body of a C# method, compiled and run inside this server against the live Inventor

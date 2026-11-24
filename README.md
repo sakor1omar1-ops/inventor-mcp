@@ -13,7 +13,7 @@ Works with any recent Inventor on Windows (built for 2026; Inventor 2027.2+ also
 MCP server, see below).
 
 > **Status: tested against a simulated Inventor, not yet against a real one.**
-> The logic is covered by 29 automated tests that drive a stand-in of Inventor's object model through
+> The logic is covered by 34 automated tests that drive a stand-in of Inventor's object model through
 > the same late-bound calls used against COM. The real COM calls follow patterns other projects
 > verified on Inventor 2025–2027, but they are unproven here. Run the self-test (below) first, and
 > start on copies of files.
@@ -29,6 +29,7 @@ Select a face in Inventor (in an assembly: Shift + right-click → *Select Faces
   onto the top face of Bracket:1."
 - "Fillet the four outer edges of this face with R3."
 - "Make the Thickness parameter 8 mm." · "What is in this assembly, and what is each part's mass?"
+- "Show me the sizes in Spacer.ipt, add a 45 mm one like the 30 mm, and place two of them on this frame."
 - "Undo that."
 
 Anything without a dedicated tool (revolve, patterns, sheet metal, iProperties, export) Claude does by
@@ -44,7 +45,7 @@ You need Windows, Autodesk Inventor, and Claude Desktop or Claude Code on the sa
 2. Double-click `inventor-mcp.exe` and choose **1 Install**. It registers itself with Claude Desktop
    (every config file Claude Desktop may read, each backed up first) and with Claude Code if present.
 3. Quit Claude Desktop completely (tray icon → Quit) and start it again. Its tools menu should now
-   list **inventor** with 18 tools.
+   list **inventor** with 22 tools.
 
 The exe is not code-signed, so Windows SmartScreen may warn on first run ("More info → Run anyway").
 If your company blocks unsigned programs, IT can allow this specific file, or sign it with the
@@ -93,6 +94,10 @@ misbehaved, which is what is needed to fix it.
 | `inventor_new_part` | New part from the default template |
 | `inventor_place_component` | Add a part or sub-assembly to the active assembly |
 | `inventor_constrain` | Mate, flush, insert, angle, tangent |
+| `inventor_factory_table` | Columns and members of an iPart / iAssembly table |
+| `inventor_factory_add_member` | Add a member by copying the closest row and changing some values |
+| `inventor_place_member` | Place an iPart / iAssembly member in the assembly |
+| `inventor_change_member` | Switch a placed member to another row (size / variant) |
 | `inventor_run_csharp` | Anything else, as a C# snippet against the Inventor API |
 | `inventor_api_lookup` | Signatures and enum values read from your installed Inventor |
 | `inventor_guide` | Working rules and API pitfalls for Claude |
