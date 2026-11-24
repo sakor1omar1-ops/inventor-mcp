@@ -146,8 +146,9 @@ Build the exe (on any OS):
 dotnet publish src/InventorMcp -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o out
 ```
 
-Releases: push a tag such as `v0.2.0`; GitHub Actions runs the tests on Windows, builds the exe and
-attaches `inventor-mcp-win-x64.zip` to the release. Every push to `main` also leaves the zip as a
+Releases: on github.com go to Releases → *Draft a new release*, create a tag such as `v0.2.0` on `main`
+and publish (or push the tag). GitHub Actions runs the tests on Windows, builds the exe and attaches
+`inventor-mcp-win-x64.zip` to that release within a few minutes. Every push to `main` also leaves the zip as a
 build artifact.
 
 Limits worth knowing: no dedicated drawing or iLogic tools; constraints but not joints; parts with

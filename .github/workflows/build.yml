@@ -37,8 +37,13 @@ jobs:
           name: inventor-mcp-win-x64
           path: inventor-mcp-win-x64.zip
 
+      # works whether the release was drafted on github.com (which creates the tag) or the tag was pushed
       - name: Attach to the release
         if: github.ref_type == 'tag'
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create ${{ github.ref_name }} inventor-mcp-win-x64.zip --title ${{ github.ref_name }} --generate-notes
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --generate-notes
+          gh release upload "$TAG" inventor-mcp-win-x64.zip --clobber
