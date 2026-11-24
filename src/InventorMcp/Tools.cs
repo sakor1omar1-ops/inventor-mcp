@@ -309,5 +309,5 @@ public sealed class Tools(Session session)
 public static class Guidebook
 {
     public static string Text { get; } = new StreamReader(
-        typeof(Guidebook).Assembly.GetManifestResourceStream("guide.md")!).ReadToEnd();
+        typeof(Guidebook).Assembly.GetManifestResourceStream("guide.md")!).ReadToEnd().Replace("\r\n", "\n");   // CRLF on Windows checkouts
 }
